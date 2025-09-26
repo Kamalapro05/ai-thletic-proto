@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Athlete Performance Analyzer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
+    <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/feather-icons/dist/feather.min.js"></script>
+    <script src="https://unpkg.com/feather-icons"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .video-container {
+            position: relative;
+            width: 100%;
+            max-width: 640px;
+            margin: 0 auto;
+        }
+        .overlay-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+        .progress-ring {
+            transform: rotate(-90deg);
+        }
+        .progress-ring-circle {
+            transition: stroke-dashoffset 0.3s;
+        }
+        .heatmap {
+            background: linear-gradient(to right, #3b82f6, #10b981, #f59e0b, #ef4444);
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <div id="app" class="container mx-auto px-4 py-8">
+        <!-- Header -->
+        <header class="mb-10 text-center">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">Athlete Performance Analyzer</h1>
+            <p class="text-gray-600 max-w-2xl mx-auto">Record your performance and get real-time feedback on form, speed, and accuracy.</p>
+        </header>
+
+        <!-- Main Content -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- Camera Section -->
+            <div class="bg-white rounded-xl shadow-lg p-6" data-aos="fade-right">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-semibold text-gray-800">Record Performance</h2>
+                    <div class="flex space-x-2">
+                        <button id="toggleCamera" class="p-2 rounded-full bg-gray-100 hover:bg-gray-200">
+                            <i data-feather="refresh-cw" class="text-gray-700"></i>
+                        </button>
+                        <button id="toggleFullscreen" class="p-2 rounded-full bg-gray-100 hover:bg-gray-200">
+                            <i data-feather="maximize" class="text-gray-700"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="video-container mb-4">
+                    <video id="video" autoplay playsinline class="w-full h-auto rounded-lg bg-gray-200"></video>
+                    <canvas id="overlay" class="overlay-canvas"></canvas>
+                </div>
+
+                <div class="flex justify-center space-x-4 mb-6">
+                    <button id="startRecording" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center">
+                        <i data-feather="video" class="mr-2"></i> Start
+                    </button>
+                    <button id="stopRecording" disabled class="px-6 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 flex items-center">
+                        <i data-feather="square" class="mr-2"></i> Stop
+                    </button>
+                    <button id="uploadBtn" class="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center">
+                        <i data-feather="upload" class="mr-2"></i> Upload
+                    </button>
+                </div>
+
+                <div class="bg-gray-100 p-4 rounded-lg">
+                    <h3 class="font-medium text-gray-700 mb-2">Recording Status</h3>
+                    <div class="flex items-center">
+                        <div class="w-3 h-3 rounded-full bg-gray-400 mr-2" id="recordingIndicator"></div>
+                        <span id="recordingStatus" class="text-sm text-gray-600">Ready to record</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Analytics Section -->
+            <div class="bg-white rounded-xl shadow-lg p-6" data-aos="fade-left">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-6">Performance Metrics</h2>
+                
+                <!-- Real-time Score -->
+                <div class="mb-6">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="font-medium text-gray-700">Overall Score</h3>
+                        <span id="overallScore" class="text-xl font-bold text-blue-600">0%</span>
+                    </div>
+                    <div class="w-full bg-gray-200 rounded-full h-4">
+                        <div id="scoreBar" class="bg-blue-600 h-4 rounded-full" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Metrics Grid -->
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <div class="bg-gray-50 p-4 rounded-lg">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-gray-600">Form Accuracy</span>
+                            <span id="formScore" class="font-bold text-green-600">0%</span>
+                        </div>
+                        <div class="relative w-16 h-16 mx-auto">
+                            <svg class="w-full h-full" viewBox="0 0 36 36">
+                                <path class="text-gray-200" d="M18 2.0845
+                                    a 15.9155 15.9155 0 0 1 0 31.831
+                                    a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke-width="3" stroke-dasharray="100, 100"/>
+                                <path id="formRing" class="progress-ring-circle text-green-500" stroke="currentColor" stroke-width="3" stroke-dasharray="0, 100" d="M18 2.0845
+                                    a 15.9155 15.9155 0 0 1 0 31.831
+                                    a 15.9155 15.9155 0 0 1 0 -31.831" fill="none"/>
+                                <text x="18" y="20.5" class="text-xs font-bold text-gray-700" text-anchor="middle" dominant-baseline="middle">0%</text>
+                            </svg>
+                        </div>
+                    </div>
+
+                    <div class="bg-gray-50 p-4 rounded-lg">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-gray-600">Speed</span>
+                            <span id="speedScore" class="font-bold text-yellow-600">0%</span>
+                        </div>
+                        <div class="relative w-16 h-16 mx-auto">
+                            <svg class="w-full h-full" viewBox="0 0 36 36">
+                                <path class="text-gray-200" d="M18 2.0845
+                                    a 15.9155 15.9155 0 0 1 0 31.831
+                                    a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke-width="3" stroke-dasharray="100, 100"/>
+                                <path id="speedRing" class="progress-ring-circle text-yellow-500" stroke="currentColor" stroke-width="3" stroke-dasharray="0, 100" d="M18 2.0845
+                                    a 15.9155 15.9155 0 0 1 0 31.831
+                                    a 15.9155 15.9155 0 0 1 0 -31.831" fill="none"/>
+                                <text x="18" y="20.5" class="text-xs font-bold text-gray-700" text-anchor="middle" dominant-baseline="middle">0%</text>
+                            </svg>
+                        </div>
+                    </div>
+
+                    <div class="bg-gray-50 p-4 rounded-lg">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-gray-600">Consistency</span>
+                            <span id="consistencyScore" class="font-bold text-purple-600">0%</span>
+                        </div>
+                        <canvas id="consistencyChart" height="100"></canvas>
+                    </div>
+
+                    <div class="bg-gray-50 p-4 rounded-lg">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-gray-600">Heatmap</span>
+                            <span id="heatmapScore" class="font-bold text-red-600">0%</span>
+                        </div>
+                        <div class="heatmap w-full h-16 rounded-lg flex items-center justify-center">
+                            <span class="text-white text-xs font-medium">Movement Heatmap</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Detailed Metrics -->
+                <div class="bg-gray-50 p-4 rounded-lg">
+                    <h3 class="font-medium text-gray-700 mb-3">Detailed Metrics</h3>
+                    <div class="space-y-3">
+                        <div>
+                            <div class="flex justify-between mb-1">
+                                <span class="text-sm font-medium text-gray-600">Joint Alignment</span>
+                                <span id="jointAlignmentScore" class="text-sm font-medium text-gray-600">0%</span>
+                            </div>
+                            <div class="w-full bg-gray-200 rounded-full h-2">
+                                <div id="jointAlignmentBar" class="bg-blue-500 h-2 rounded-full" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between mb-1">
+                                <span class="text-sm font-medium text-gray-600">Motion Range</span>
+                                <span id="motionRangeScore" class="text-sm font-medium text-gray-600">0%</span>
+                            </div>
+                            <div class="w-full bg-gray-200 rounded-full h-2">
+                                <div id="motionRangeBar" class="bg-green-500 h-2 rounded-full" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between mb-1">
+                                <span class="text-sm font-medium text-gray-600">Timing</span>
+                                <span id="timingScore" class="text-sm font-medium text-gray-600">0%</span>
+                            </div>
+                            <div class="w-full bg-gray-200 rounded-full h-2">
+                                <div id="timingBar" class="bg-yellow-500 h-2 rounded-full" style="width: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Performance History -->
+        <div class="mt-12 bg-white rounded-xl shadow-lg p-6" data-aos="fade-up">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-semibold text-gray-800">Performance History</h2>
+                <button class="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 flex items-center">
+                    <i data-feather="filter" class="mr-2"></i> Filter
+                </button>
+            </div>
+            
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead>
+                        <tr class="text-left text-gray-500 border-b">
+                            <th class="pb-3">Date</th>
+                            <th class="pb-3">Duration</th>
+                            <th class="pb-3">Score</th>
+                            <th class="pb-3">Form</th>
+                            <th class="pb-3">Speed</th>
+                            <th class="pb-3">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="performanceTable">
+                        <!-- Will be populated by JavaScript -->
+                        <tr class="text-gray-600 border-b">
+                            <td colspan="6" class="py-4 text-center">No performance data yet. Record your first session!</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialize AOS animations and Feather icons
+        AOS.init();
+        feather.replace();
+
+        // Camera and recording functionality
+        document.addEventListener('DOMContentLoaded', () => {
+            const video = document.getElementById('video');
+            const overlay = document.getElementById('overlay');
+            const startBtn = document.getElementById('startRecording');
+            const stopBtn = document.getElementById('stopRecording');
+            const uploadBtn = document.getElementById('uploadBtn');
+            const toggleCameraBtn = document.getElementById('toggleCamera');
+            const toggleFullscreenBtn = document.getElementById('toggleFullscreen');
+            const recordingIndicator = document.getElementById('recordingIndicator');
+            const recordingStatus = document.getElementById('recordingStatus');
+            
+            let stream = null;
+            let mediaRecorder = null;
+            let recordedChunks = [];
+            let isFrontCamera = true;
+            let isRecording = false;
+            let poseDetectionInterval;
+
+            // Start camera
+            async function startCamera() {
+                try {
+                    const constraints = {
+                        video: {
+                            width: { ideal: 1280 },
+                            height: { ideal: 720 },
+                            facingMode: isFrontCamera ? 'user' : 'environment'
+                        },
+                        audio: false
+                    };
+                    
+                    stream = await navigator.mediaDevices.getUserMedia(constraints);
+                    video.srcObject = stream;
+                    
+                    // Set canvas dimensions to match video
+                    video.onloadedmetadata = () => {
+                        overlay.width = video.videoWidth;
+                        overlay.height = video.videoHeight;
+                    };
+                    
+                    // Simulate pose detection (in a real app, you'd use MediaPipe or TensorFlow.js)
+                    startPoseDetection();
+                    
+                } catch (err) {
+                    console.error('Error accessing camera:', err);
+                    recordingStatus.textContent = 'Error accessing camera';
+                }
+            }
+
+            // Start pose detection simulation
+            function startPoseDetection() {
+                const ctx = overlay.getContext('2d');
+                
+                poseDetectionInterval = setInterval(() => {
+                    if (!isRecording) return;
+                    
+                    // Clear canvas
+                    ctx.clearRect(0, 0, overlay.width, overlay.height);
+                    
+                    // Draw random pose points (simulation)
+                    for (let i = 0; i < 10; i++) {
+                        const x = Math.random() * overlay.width;
+                        const y = Math.random() * overlay.height;
+                        
+                        ctx.beginPath();
+                        ctx.arc(x, y, 5, 0, 2 * Math.PI);
+                        ctx.fillStyle = 'rgba(59, 130, 246, 0.8)';
+                        ctx.fill();
+                    }
+                    
+                    // Update metrics randomly (simulation)
+                    updateMetrics();
+                    
+                }, 100);
+            }
+
+            // Update performance metrics (simulation)
+            function updateMetrics() {
+                // Random values for demo - in real app, these would come from pose detection
+                const formScore = Math.min(100, Math.floor(Math.random() * 30) + 70);
+                const speedScore = Math.min(100, Math.floor(Math.random() * 40) + 50);
+                const consistencyScore = Math.min(100, Math.floor(Math.random() * 35) + 60);
+                const overallScore = Math.floor((formScore + speedScore + consistencyScore) / 3);
+                
+                // Update overall score
+                document.getElementById('overallScore').textContent = `${overallScore}%`;
+                document.getElementById('scoreBar').style.width = `${overallScore}%`;
+                
+                // Update form score
+                document.getElementById('formScore').textContent = `${formScore}%`;
+                const formRing = document.getElementById('formRing');
+                const formCircumference = 2 * Math.PI * 15.9155;
+                formRing.style.strokeDasharray = `${(formScore / 100) * formCircumference}, ${formCircumference}`;
+                formRing.nextElementSibling.textContent = `${formScore}%`;
+                
+                // Update speed score
+                document.getElementById('speedScore').textContent = `${speedScore}%`;
+                const speedRing = document.getElementById('speedRing');
+                const speedCircumference = 2 * Math.PI * 15.9155;
+                speedRing.style.strokeDasharray = `${(speedScore / 100) * speedCircumference}, ${speedCircumference}`;
+                speedRing.nextElementSibling.textContent = `${speedScore}%`;
+                
+                // Update detailed metrics
+                const jointAlignment = Math.min(100, formScore + Math.floor(Math.random() * 10) - 5);
+                const motionRange = Math.min(100, speedScore + Math.floor(Math.random() * 10) - 5);
+                const timing = Math.min(100, consistencyScore + Math.floor(Math.random() * 10) - 5);
+                
+                document.getElementById('jointAlignmentScore').textContent = `${jointAlignment}%`;
+                document.getElementById('jointAlignmentBar').style.width = `${jointAlignment}%`;
+                
+                document.getElementById('motionRangeScore').textContent = `${motionRange}%`;
+                document.getElementById('motionRangeBar').style.width = `${motionRange}%`;
+                
+                document.getElementById('timingScore').textContent = `${timing}%`;
+                document.getElementById('timingBar').style.width = `${timing}%`;
+                
+                // Update heatmap score
+                const heatmapScore = Math.min(100, Math.floor(Math.random() * 20) + 70);
+                document.getElementById('heatmapScore').textContent = `${heatmapScore}%`;
+                
+                // Update consistency chart
+                updateConsistencyChart(consistencyScore);
+            }
+
+            // Update consistency chart
+            function updateConsistencyChart(score) {
+                const ctx = document.getElementById('consistencyChart').getContext('2d');
+                
+                if (window.consistencyChart) {
+                    window.consistencyChart.destroy();
+                }
+                
+                window.consistencyChart = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: ['Current', 'Avg', 'Best'],
+                        datasets: [{
+                            data: [score, 75, 92],
+                            backgroundColor: [
+                                'rgba(139, 92, 246, 0.7)',
+                                'rgba(139, 92, 246, 0.5)',
+                                'rgba(139, 92, 246, 0.3)'
+                            ],
+                            borderColor: [
+                                'rgba(139, 92, 246, 1)',
+                                'rgba(139, 92, 246, 1)',
+                                'rgba(139, 92, 246, 1)'
+                            ],
+                            borderWidth: 1
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                max: 100
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                display: false
+                            }
+                        }
+                    }
+                });
+            }
+
+            // Start recording
+            startBtn.addEventListener('click', async () => {
+                try {
+                    if (!stream) await startCamera();
+                    
+                    recordedChunks = [];
+                    mediaRecorder = new MediaRecorder(stream);
+                    
+                    mediaRecorder.ondataavailable = (e) => {
+                        if (e.data.size > 0) {
+                            recordedChunks.push(e.data);
+                        }
+                    };
+                    
+                    mediaRecorder.onstop = () => {
+                        const blob = new Blob(recordedChunks, { type: 'video/webm' });
+                        const videoUrl = URL.createObjectURL(blob);
+                        console.log('Recording stopped', videoUrl);
+                        
+                        // In a real app, you would upload this to Firebase Storage
+                        // and save metadata to Firestore
+                    };
+                    
+                    mediaRecorder.start(100); // Collect data every 100ms
+                    isRecording = true;
+                    startBtn.disabled = true;
+                    stopBtn.disabled = false;
+                    recordingIndicator.className = 'w-3 h-3 rounded-full bg-red-500 mr-2';
+                    recordingStatus.textContent = 'Recording in progress';
+                    
+                } catch (err) {
+                    console.error('Error starting recording:', err);
+                    recordingStatus.textContent = 'Error starting recording';
+                }
+            });
+
+            // Stop recording
+            stopBtn.addEventListener('click', () => {
+                if (mediaRecorder && isRecording) {
+                    mediaRecorder.stop();
+                    isRecording = false;
+                    startBtn.disabled = false;
+                    stopBtn.disabled = true;
+                    recordingIndicator.className = 'w-3 h-3 rounded-full bg-gray-400 mr-2';
+                    recordingStatus.textContent = 'Recording saved';
+                    
+                    // Add to performance history
+                    addToPerformanceHistory();
+                }
+            });
+
+            // Toggle camera (front/back)
+            toggleCameraBtn.addEventListener('click', async () => {
+                isFrontCamera = !isFrontCamera;
+                
+                // Stop current stream
+                if (stream) {
+                    stream.getTracks().forEach(track => track.stop());
+                    clearInterval(poseDetectionInterval);
+                }
+                
+                // Start new camera
+                await startCamera();
+            });
+
+            // Toggle fullscreen
+            toggleCameraBtn.addEventListener('click', () => {
+                if (video.requestFullscreen) {
+                    video.requestFullscreen();
+                } else if (video.webkitRequestFullscreen) {
+                    video.webkitRequestFullscreen();
+                } else if (video.msRequestFullscreen) {
+                    video.msRequestFullscreen();
+                }
+            });
+
+            // Upload recording
+            uploadBtn.addEventListener('click', () => {
+                // In a real app, this would upload to Firebase Storage
+                alert('In a real app, this would upload to Firebase Storage');
+            });
+
+            // Add sample data to performance history
+            function addToPerformanceHistory() {
+                const table = document.getElementById('performanceTable');
+                
+                // Clear "no data" message if it exists
+                if (table.rows.length === 1 && table.rows[0].cells.length === 1) {
+                    table.innerHTML = '';
+                }
+                
+                // Add new row
+                const now = new Date();
+                const row = document.createElement('tr');
+                row.className = 'text-gray-600 border-b';
+                row.innerHTML = `
+                    <td class="py-4">${now.toLocaleDateString()}</td>
+                    <td>${Math.floor(Math.random() * 60) + 30}s</td>
+                    <td>
+                        <span class="font-bold text-blue-600">${Math.floor(Math.random() * 30) + 70}%</span>
+                    </td>
+                    <td>
+                        <span class="font-bold text-green-600">${Math.floor(Math.random() * 30) + 65}%</span>
+                    </td>
+                    <td>
+                        <span class="font-bold text-yellow-600">${Math.floor(Math.random() * 30) + 60}%</span>
+                    </td>
+                    <td>
+                        <button class="p-1 text-blue-600 hover:text-blue-800">
+                            <i data-feather="play" class="w-4 h-4"></i>
+                        </button>
+                        <button class="p-1 text-gray-600 hover:text-gray-800">
+                            <i data-feather="share-2" class="w-4 h-4"></i>
+                        </button>
+                        <button class="p-1 text-red-600 hover:text-red-800">
+                            <i data-feather="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </td>
+                `;
+                
+                table.prepend(row);
+                feather.replace();
+            }
+
+            // Initialize with some sample performance data
+            for (let i = 0; i < 3; i++) {
+                addToPerformanceHistory();
+            }
+        });
+    </script>
+</body>
+</html>
